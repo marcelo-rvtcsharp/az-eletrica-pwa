@@ -440,7 +440,9 @@ function recalcTotal() {
   if (el) el.textContent = 'R$ ' + fmtBR(total);
 }
 
+let _salvandoDiaria = false; // evita salvar duas vezes com toque duplo
 async function salvarApontamento() {
+  if (_salvandoDiaria) return;
   const elet_id = parseInt(document.getElementById('ap-elet').value);
   const data = document.getElementById('ap-data').value;
   const obs = document.getElementById('ap-obs').value;
@@ -462,6 +464,7 @@ async function salvarApontamento() {
     if (tipo && desc && valor > 0) adicionais.push({ tipo, descricao: desc, valor });
   });
 
+  _salvandoDiaria = true;
   try {
     await req('POST', '/apontamentos/', { eletricista_id: elet_id, data, observacao: obs, itens, adicionais });
     toast('Apontamento salvo!');
@@ -469,6 +472,7 @@ async function salvarApontamento() {
     navegar('dashboard');
     carregarDados();
   } catch (err) { toast(err.message, 'erro'); }
+  finally { _salvandoDiaria = false; }
 }
 
 // ── OBRAS ────────────────────────────────────────────────────
@@ -1951,6 +1955,7 @@ function formEdicaoCal() {
 }
 
 async function salvarEdicaoCal() {
+  if (_salvandoDiaria) return;
   lerFormCal();
   const c = S.cal, ed = c.edit;
   const itens = ed.itens.filter(i => i.obra_id || parseFloat(i.valor)).map(i => ({ obra_id: +i.obra_id, valor: parseFloat(i.valor) || 0 }));
@@ -1971,6 +1976,7 @@ async function salvarEdicaoCal() {
   const mudouData = ed.dataOrig && ed.data !== ed.dataOrig;
   const ocupado = (c.dados || []).some(a => a.data === ed.data && a.id !== ed.id);
   if ((mudouData || !ed.id) && ocupado && !confirm(`Já existe diária em ${fmtData(ed.data)}. Substituir pela nova?`)) return;
+  _salvandoDiaria = true;
   try {
     await req('POST', '/apontamentos/', { eletricista_id: c.eid, data: ed.data, observacao: observacao || null, itens, adicionais });
     if (mudouData && ed.id) await req('DELETE', `/apontamentos/${ed.id}`);
@@ -1980,6 +1986,7 @@ async function salvarEdicaoCal() {
     c.dia = d.getDate(); c.dados = null;
     toast('Diária salva!'); renderCalendario(); carregarCalendario();
   } catch (err) { toast(err.message, 'erro'); }
+  finally { _salvandoDiaria = false; }
 }
 
 async function excluirDiaCal(id, d) {
