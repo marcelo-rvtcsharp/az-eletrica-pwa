@@ -2027,9 +2027,9 @@ function renderUsuarios(main) {
       <td><div class="elet-cell">
         <div class="av" style="background:#fef3c7;color:#a16207">${esc(u.nome.replace(/^ENG\.?\s*/i, '').split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase())}</div>
         <div><div style="font-size:13px;font-weight:600;color:var(--text-primary)">${esc(u.nome)}${u.id === eu ? ' <span class="badge b-g" style="margin-left:4px">você</span>' : ''}</div>
-          <div style="font-size:11px;color:var(--text-muted)">${esc(u.cargo || '—')}${(u.equipe_nomes || []).length ? ' · aponta também: ' + esc(u.equipe_nomes.join(', ')) : ''}</div></div></div></td>
+          <div style="font-size:11px;color:var(--text-muted)">${esc(u.perfil === 'diarista' ? (u.funcao || u.cargo || 'Funcionário') + (u.valor_diaria ? ' · diária R$ ' + fmtBR(u.valor_diaria) : '') : (u.cargo || '—'))}${(u.equipe_nomes || []).length ? ' · aponta também: ' + esc(u.equipe_nomes.join(', ')) : ''}</div></div></div></td>
       <td data-label="Login" style="color:var(--text-muted)">${esc(u.email)}${u.perfil === 'diarista' && u.senha_padrao ? ' <span class="badge" title="Ainda usa a senha 123456">senha 123456</span>' : ''}</td>
-      <td data-label="Acesso"><span class="badge ${u.perfil === 'diarista' ? 'b-a' : 'b-b'}">${u.perfil === 'diarista' ? 'Diarista' : 'Escritório'}</span> <span class="badge ${u.ativo ? 'b-g' : ''}">${u.ativo ? 'Ativo' : 'Desativado'}</span></td>
+      <td data-label="Acesso"><span class="badge ${u.perfil === 'diarista' ? 'b-a' : 'b-b'}">${u.perfil === 'diarista' ? 'Campo' : 'Escritório'}</span> <span class="badge ${u.ativo ? 'b-g' : ''}">${u.ativo ? 'Ativo' : 'Desativado'}</span></td>
       <td><div style="display:flex;gap:4px;justify-content:flex-end">
         ${u.perfil === 'diarista' ? `<button class="btn" onclick="abrirEquipeEncarregado(${u.id})" title="Quem ele pode apontar"><i class="ti ti-users-group" aria-hidden="true"></i> Equipe${(u.equipe || []).length ? ' (' + u.equipe.length + ')' : ''}</button><button class="btn" onclick="resetarSenhaDiarista(${u.id})" title="Voltar a senha para 123456"><i class="ti ti-key" aria-hidden="true"></i> Resetar senha</button>` : ''}
         <button class="btn" onclick="abrirModalUsuario(${u.id})" title="Editar"><i class="ti ti-edit" aria-hidden="true"></i></button>
@@ -2052,17 +2052,39 @@ function renderUsuarios(main) {
 function abrirModalUsuario(id) {
   const u = id ? (S.usuarios || []).find(x => x.id === id) : null;
   const eu = u && u.id === usuarioLogado().id;
+  const campo = u?.perfil === 'diarista';
+  const comLogin = new Set((S.usuarios || []).filter(x => x.eletricista_id && x.id !== u?.id).map(x => x.eletricista_id));
+  const livres = (S.eletricistas || []).filter(e => e.status === 'Ativo' && !comLogin.has(e.id) || e.id === u?.eletricista_id).sort((a, b) => a.nome.localeCompare(b.nome));
+  const atualEl = (S.eletricistas || []).find(e => e.id === u?.eletricista_id);
+  const funcao = u?.funcao || atualEl?.funcao || '';
+  const diaria = u?.valor_diaria ?? atualEl?.valor_diaria ?? '';
+  const sugerido = null;
   document.getElementById('modal-root').innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this)fecharModal()">
       <div class="modal">
         <div class="modal-header"><span class="modal-title">${u ? (eu ? 'Meu perfil' : 'Editar usuário') : 'Novo usuário'}</span><button class="btn" onclick="fecharModal()" aria-label="Fechar"><i class="ti ti-x" aria-hidden="true"></i></button></div>
         <div class="field"><label>Nome (como aparece no app) *</label><input id="mu-nome" value="${esc(u?.nome || '')}" placeholder="Ex: ELDO SANTOS AZEVEDO" /></div>
-        <div class="field"><label>Cargo</label><input id="mu-cargo" value="${esc(u?.cargo || '')}" placeholder="Ex: CEO, Engenheiro, Encarregado" /></div>
+        ${eu ? '' : `<div class="field"><label>Tipo de acesso *</label>
+          <div class="seg" id="mu-perfil">
+            <button type="button" class="${campo ? '' : 'on'}" data-v="admin" onclick="muPerfil('admin')"><i class="ti ti-building" aria-hidden="true"></i> Escritório</button>
+            <button type="button" class="${campo ? 'on' : ''}" data-v="diarista" onclick="muPerfil('diarista')"><i class="ti ti-helmet" aria-hidden="true"></i> Funcionário de campo</button>
+          </div>
+          <small id="mu-perfil-info" style="display:block;margin-top:5px;color:var(--text-muted);font-size:12px">${campo ? 'Só aponta a própria diária e as ferramentas. Não vê folha, custos nem orçamentos.' : 'Acesso completo: obras, equipe, folha, financeiro, despesas, ferramentas e orçamentos.'}</small></div>`}
+        <div id="mu-campo" style="${campo ? '' : 'display:none'}">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="field"><label>Função *</label><select id="mu-funcao">${['Eletricista', 'Ajudante', 'Encarregado', 'Auxiliar', 'Pedreiro', 'Servente'].concat(funcao && !['Eletricista', 'Ajudante', 'Encarregado', 'Auxiliar', 'Pedreiro', 'Servente'].includes(funcao) ? [funcao] : []).map(f => `<option ${f === (funcao || 'Eletricista') ? 'selected' : ''}>${f}</option>`).join('')}</select></div>
+            <div class="field"><label>Valor da diária (R$) *</label><input id="mu-diaria" type="number" inputmode="decimal" step="0.01" min="0" value="${diaria || ''}" placeholder="Ex: 100" /></div>
+          </div>
+          <div class="field"><label>Funcionário no cadastro da equipe</label><select id="mu-elet" onchange="muEletEscolhido()">
+            <option value="">${u?.eletricista_id ? '' : '➕ Criar novo funcionário com este nome'}</option>
+            ${livres.map(e => `<option value="${e.id}" ${e.id === (u?.eletricista_id || sugerido) ? 'selected' : ''}>${esc(e.nome)} · ${esc(e.funcao || '')} · R$ ${fmtBR(e.valor_diaria || 0)}</option>`).join('')}
+          </select><small style="display:block;margin-top:5px;color:var(--text-muted);font-size:12px">É por ele que entram as diárias, a folha e o PDF do mês.</small></div>
+        </div>
+        <div class="field" id="mu-cargo-box" style="${campo ? 'display:none' : ''}"><label>Cargo</label><input id="mu-cargo" value="${esc(u?.cargo || '')}" placeholder="Ex: CEO, Engenheiro" /></div>
         <div class="field"><label>E-mail (usado para entrar) *</label><input id="mu-email" type="email" autocomplete="off" value="${esc(u?.email || '')}" placeholder="nome@email.com" /></div>
         <div class="field"><label>${u ? 'Nova senha' : 'Senha *'} <span style="font-weight:400;color:var(--text-muted)">${u ? '(deixe em branco para manter a atual)' : '(mínimo 6 caracteres)'}</span></label>
           <input id="mu-senha" type="password" autocomplete="new-password" placeholder="••••••" /></div>
         ${u && !eu ? `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0"><input id="mu-ativo" type="checkbox" ${u.ativo ? 'checked' : ''} style="width:auto" /> Pode entrar no app (ativo)</label>` : ''}
-        ${u ? '' : '<p style="font-size:12px;color:var(--text-muted);margin:4px 0 0">O novo usuário terá acesso a tudo: obras, equipe, folha, financeiro, despesas, ferramentas e orçamentos.</p>'}
         <div class="modal-footer">
           <button class="btn" onclick="fecharModal()">Cancelar</button>
           <button class="btn btn-p" onclick="salvarUsuario(${u?.id || 'null'})">${u ? 'Salvar' : 'Criar usuário'}</button>
@@ -2070,6 +2092,27 @@ function abrirModalUsuario(id) {
       </div>
     </div>`;
   setTimeout(() => document.getElementById('mu-nome')?.focus(), 50);
+  if (!S.eletricistas) req('GET', '/eletricistas/').then(r => { S.eletricistas = r || []; }).catch(() => {});
+}
+function muPerfil(v) {
+  document.querySelectorAll('#mu-perfil button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const campo = v === 'diarista';
+  document.getElementById('mu-campo').style.display = campo ? '' : 'none';
+  document.getElementById('mu-cargo-box').style.display = campo ? 'none' : '';
+  document.getElementById('mu-perfil-info').textContent = campo ? 'Só aponta a própria diária e as ferramentas. Não vê folha, custos nem orçamentos.' : 'Acesso completo: obras, equipe, folha, financeiro, despesas, ferramentas e orçamentos.';
+  if (campo && !document.getElementById('mu-elet').value) {   // tenta achar o funcionário pelo nome
+    const n = (document.getElementById('mu-nome').value || '').trim().toUpperCase().split(' ')[0];
+    const op = [...document.getElementById('mu-elet').options].find(o => o.value && n && o.text.toUpperCase().startsWith(n));
+    if (op) { document.getElementById('mu-elet').value = op.value; muEletEscolhido(); }
+  }
+}
+function muEletEscolhido() {
+  const e = (S.eletricistas || []).find(x => x.id === +document.getElementById('mu-elet').value);
+  if (!e) return;
+  const f = document.getElementById('mu-funcao');
+  if (e.funcao && ![...f.options].some(o => o.value === e.funcao)) f.add(new Option(e.funcao));
+  if (e.funcao) f.value = e.funcao;
+  document.getElementById('mu-diaria').value = e.valor_diaria || '';
 }
 
 async function gerarAcessosDiaristas() {
@@ -2128,14 +2171,24 @@ async function salvarUsuario(id) {
   if (!nome || !email) { toast('Preencha nome e e-mail', 'erro'); return; }
   if (!id && senha.length < 6) { toast('A senha precisa ter pelo menos 6 caracteres', 'erro'); return; }
   if (id && senha && senha.length < 6) { toast('A nova senha precisa ter pelo menos 6 caracteres', 'erro'); return; }
+  const pEl = document.querySelector('#mu-perfil button.on');
+  const perfil = pEl ? pEl.dataset.v : null;
+  const extra = { perfil };
+  if (perfil === 'diarista') {
+    extra.funcao = document.getElementById('mu-funcao').value;
+    extra.valor_diaria = parseFloat(String(document.getElementById('mu-diaria').value).replace(',', '.')) || null;
+    extra.eletricista_id = +document.getElementById('mu-elet').value || null;
+    if (!extra.valor_diaria) { toast('Informe o valor da diária', 'erro'); return; }
+  }
   try {
     if (id) {
       const atual = S.usuarios.find(x => x.id === id);
-      await req('PUT', `/auth/usuarios/${id}`, { nome, cargo: cargo || null, email, ativo: ativoEl ? ativoEl.checked : atual.ativo, nova_senha: senha || null });
+      await req('PUT', `/auth/usuarios/${id}`, { nome, cargo: cargo || null, email, ativo: ativoEl ? ativoEl.checked : atual.ativo, nova_senha: senha || null, ...extra });
       if (id === usuarioLogado().id) await atualizarUsuarioLogado();
     } else {
-      await req('POST', '/auth/registro', { nome, cargo: cargo || null, email, senha });
+      await req('POST', '/auth/registro', { nome, cargo: cargo || null, email, senha, ...extra });
     }
+    if (perfil === 'diarista') S.eletricistas = await req('GET', '/eletricistas/').catch(() => S.eletricistas);
     fecharModal(); toast(id ? 'Usuário atualizado!' : 'Usuário criado!'); carregarUsuarios();
   } catch (err) { toast(err.message, 'erro'); }
 }
